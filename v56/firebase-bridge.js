@@ -25,10 +25,25 @@ async function query(p){requestReads=0;requestBytes=0;const dates=[];for(let d=n
  const keyword=norm(p.keyword),actual=keyword&&records.some(r=>r.items.some(i=>norm(i.name).includes(keyword)));records=records.map(r=>({...r,items:r.items.filter(i=>!keyword||(actual?norm(i.name):norm(i.source)).includes(keyword))})).filter(r=>r.items.length).map((r,i)=>({...r,orderNo:String(i+1)}));
  return{success:true,format:'yomimon-official-orders-v1',records,stock:{},channels:[...channels],lastUpdated,coveredDays,rangeDays:dates.length,oldestCoverage,from:p.from,to:p.to,usage:{reads:requestReads,responseBytes:requestBytes}};
 }
-async function run(){if(!pending||busy||done)return;busy=true;form.hidden=true;status.textContent='선택 기간의 변경 자료를 읽고 있습니다.';try{await refresh();const data=await query(pending);done=true;status.textContent='연결 완료';send({type:'yomimon-firebase-result-v1',data});}catch(e){fail(e);if(!access||e.code===401||e.code===403){access=null;showLogin();}else{done=true;send({type:'yomimon-firebase-result-v1',error:e.message});}}finally{busy=false;}}
+async function run(){if(!pending||busy||done)return;busy=true;form.hidden=true;
+ if(pending.fetch){status.textContent='최신 데이터 가져오기를 요청했습니다. 담당 PC가 처리 중입니다.';
+  try{await refresh();const base='https://firestore.googleapis.com/v1/projects/'+encodeURIComponent(config.projectId)+'/databases/(default)/documents/';
+   const at=new Date().toISOString();
+   await jsonRequest(base+'shipment_v56_meta/fetchRequest',{method:'PATCH',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({fields:{status:{stringValue:'requested'},at:{stringValue:at}}})});
+   const deadline=Date.now()+240000;let result=null;
+   while(Date.now()<deadline){await new Promise(r=>setTimeout(r,5000));const doc=await getDoc('shipment_v56_meta/fetchRequest');const f=doc?.fields||{};
+    if(f.at?.stringValue===at&&(f.status?.stringValue==='done'||f.status?.stringValue==='error')){result={status:f.status.stringValue,stamp:f.stamp?.stringValue||'',message:f.message?.stringValue||''};break;}
+    if(f.status?.stringValue==='running')status.textContent='담당 PC가 위킵에서 가져오는 중입니다.';}
+   done=true;
+   if(!result)send({type:'yomimon-firebase-fetch-result-v1',error:'담당 PC가 응답하지 않습니다. 담당 PC가 켜져 있고 요청 대기 프로그램이 실행 중인지 확인해 주세요.'});
+   else if(result.status==='error')send({type:'yomimon-firebase-fetch-result-v1',error:result.message||'가져오기 실패'});
+   else{status.textContent='가져오기 완료';send({type:'yomimon-firebase-fetch-result-v1',data:result});}
+  }catch(e){fail(e);if(!access||e.code===401||e.code===403){access=null;showLogin();}else{done=true;send({type:'yomimon-firebase-fetch-result-v1',error:e.message});}}finally{busy=false;}
+  return;}
+ status.textContent='선택 기간의 변경 자료를 읽고 있습니다.';try{await refresh();const data=await query(pending);done=true;status.textContent='연결 완료';send({type:'yomimon-firebase-result-v1',data});}catch(e){fail(e);if(!access||e.code===401||e.code===403){access=null;showLogin();}else{done=true;send({type:'yomimon-firebase-result-v1',error:e.message});}}finally{busy=false;}}
 form.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{const c={projectId:$('project').value.trim(),apiKey:$('api').value.trim(),uid:$('uid').value.trim(),email:$('email').value.trim()};if(!/^[a-z0-9-]{6,32}$/.test(c.projectId)||!c.apiKey||!c.uid)throw Error('연결 설정을 확인해 주세요.');await login(c,$('password').value);$('password').value='';form.hidden=true;$('logout').hidden=false;status.textContent='로그인 완료';}catch(e){fail(e);}finally{busy=false;}if(access)run();};
 $('logout').onclick=()=>{access=null;localStorage.removeItem(REFRESH);indexedDB.deleteDatabase('yomimon-shipment-v56');status.textContent='로그아웃 완료';showLogin();};
 try{config=JSON.parse(localStorage.getItem(CONFIG)||'null');}catch{}
 if(location.origin!==SITE){status.textContent='공식 GitHub Pages 주소에서 실행해 주세요.';}
-else if(openerWindow&&/^[a-f0-9]{32}$/.test(nonce||'')){window.addEventListener('message',e=>{if(e.source!==openerWindow||e.origin!==allowedOrigin||e.data?.nonce!==nonce||e.data?.type!=='yomimon-firebase-request-v1'||pending)return;const p=e.data;if(!day(p.from)||!day(p.to)||p.from>p.to||(Date.parse(p.to)-Date.parse(p.from))/86400000>366||typeof p.keyword!=='string'||p.keyword.length>200||typeof p.channel!=='string'||p.channel.length>100){send({type:'yomimon-firebase-result-v1',error:'조회 기간 또는 검색 조건 오류'});return;}pending=p;run();});send({type:'yomimon-firebase-ready-v1'});}
+else if(openerWindow&&/^[a-f0-9]{32}$/.test(nonce||'')){window.addEventListener('message',e=>{if(e.source!==openerWindow||e.origin!==allowedOrigin||e.data?.nonce!==nonce||(e.data?.type!=='yomimon-firebase-request-v1'&&e.data?.type!=='yomimon-firebase-fetch-v1')||pending)return;const p=e.data;if(p.type==='yomimon-firebase-fetch-v1'){pending={fetch:true};run();return;}if(!day(p.from)||!day(p.to)||p.from>p.to||(Date.parse(p.to)-Date.parse(p.from))/86400000>366||typeof p.keyword!=='string'||p.keyword.length>200||typeof p.channel!=='string'||p.channel.length>100){send({type:'yomimon-firebase-result-v1',error:'조회 기간 또는 검색 조건 오류'});return;}pending=p;run();});send({type:'yomimon-firebase-ready-v1'});}
 else{status.textContent='최초 1회 Firebase 설정을 입력해 주세요. 기존 출고 집계 즐겨찾기에서 검색하면 연결됩니다.';showLogin();}
