@@ -1,0 +1,20 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>요미몬 출고 현황</title>
+<style>body{margin:0;background:#f5f7fb;font:16px/1.6 system-ui,'Malgun Gothic',sans-serif}
+#loading{max-width:640px;margin:60px auto;padding:28px;background:#fff;border:1px solid #e1e7f0;border-radius:14px}</style>
+</head><body>
+<div id="loading"><h1 style="font-size:24px;margin:0 0 8px">요미몬 출고 현황</h1>
+<p>조회 화면을 불러오는 중입니다. 처음 여는 컴퓨터에서는 연결 창에서 Firebase 설정을 한 번만 입력해 주세요.</p></div>
+<script>
+'use strict';
+var s=document.createElement('script');
+s.src='shipment-dashboard.js?_='+Date.now();
+s.charset='utf-8';
+s.onload=function(){var el=document.getElementById('yomimon-shipment-app');
+ if(el){document.getElementById('loading').remove();}else{
+ document.getElementById('loading').innerHTML='<h1 style="font-size:24px">화면을 불러오지 못했습니다</h1><p>새로고침해 주세요.</p>';}};
+s.onerror=function(){document.getElementById('loading').innerHTML='<h1 style="font-size:24px">화면을 불러오지 못했습니다</h1><p>인터넷 연결을 확인하고 새로고침해 주세요.</p>';};
+document.documentElement.appendChild(s);
+</script></body></html>

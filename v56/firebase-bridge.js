@@ -1,7 +1,7 @@
 'use strict';
 const SITE='https://arxotn-git.github.io',WEEKEEP='https://fbw.wekeep.co.kr';
 const $=id=>document.getElementById(id),status=$('status'),form=$('setup'),nonce=new URLSearchParams(location.hash.slice(1)).get('nonce');
-const openerWindow=window.opener,allowedOrigin=WEEKEEP;let pending=null,busy=false,done=false,config=null,access=null,requestReads=0,requestBytes=0;
+let allowedOrigin=WEEKEEP;const openerWindow=window.opener;let pending=null,busy=false,done=false,config=null,access=null,requestReads=0,requestBytes=0;
 const CONFIG='yomimon-shipment-v56-config',REFRESH='yomimon-shipment-v56-refresh';
 function send(m){if(openerWindow&&!openerWindow.closed)openerWindow.postMessage({...m,nonce},allowedOrigin);}
 function fail(e){status.textContent=e.message||String(e);}
@@ -45,5 +45,5 @@ form.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{const c=
 $('logout').onclick=()=>{access=null;localStorage.removeItem(REFRESH);indexedDB.deleteDatabase('yomimon-shipment-v56');status.textContent='로그아웃 완료';showLogin();};
 try{config=JSON.parse(localStorage.getItem(CONFIG)||'null');}catch{}
 if(location.origin!==SITE){status.textContent='공식 GitHub Pages 주소에서 실행해 주세요.';}
-else if(openerWindow&&/^[a-f0-9]{32}$/.test(nonce||'')){window.addEventListener('message',e=>{if(e.source!==openerWindow||e.origin!==allowedOrigin||e.data?.nonce!==nonce||(e.data?.type!=='yomimon-firebase-request-v1'&&e.data?.type!=='yomimon-firebase-fetch-v1')||pending)return;const p=e.data;if(p.type==='yomimon-firebase-fetch-v1'){pending={fetch:true};run();return;}if(!day(p.from)||!day(p.to)||p.from>p.to||(Date.parse(p.to)-Date.parse(p.from))/86400000>366||typeof p.keyword!=='string'||p.keyword.length>200||typeof p.channel!=='string'||p.channel.length>100){send({type:'yomimon-firebase-result-v1',error:'조회 기간 또는 검색 조건 오류'});return;}pending=p;run();});send({type:'yomimon-firebase-ready-v1'});}
+else if(openerWindow&&/^[a-f0-9]{32}$/.test(nonce||'')){window.addEventListener('message',e=>{if(e.source!==openerWindow||(e.origin!==WEEKEEP&&e.origin!==SITE)||e.data?.nonce!==nonce||(e.data?.type!=='yomimon-firebase-request-v1'&&e.data?.type!=='yomimon-firebase-fetch-v1')||pending)return;allowedOrigin=e.origin;const p=e.data;if(p.type==='yomimon-firebase-fetch-v1'){pending={fetch:true};run();return;}if(!day(p.from)||!day(p.to)||p.from>p.to||(Date.parse(p.to)-Date.parse(p.from))/86400000>366||typeof p.keyword!=='string'||p.keyword.length>200||typeof p.channel!=='string'||p.channel.length>100){send({type:'yomimon-firebase-result-v1',error:'조회 기간 또는 검색 조건 오류'});return;}pending=p;run();});if(openerWindow&&!openerWindow.closed){openerWindow.postMessage({type:'yomimon-firebase-ready-v1',nonce},WEEKEEP);openerWindow.postMessage({type:'yomimon-firebase-ready-v1',nonce},SITE);}}
 else{status.textContent='최초 1회 Firebase 설정을 입력해 주세요. 기존 출고 집계 즐겨찾기에서 검색하면 연결됩니다.';showLogin();}

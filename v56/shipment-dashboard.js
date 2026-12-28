@@ -1,7 +1,7 @@
 (function shipmentDashboard(){
 'use strict';
 const centralTicket=document.currentScript?.dataset.yomimonTicket,centralState=window.__yomimonShipmentRemoteLoader;if(centralTicket&&(!centralState||centralState.ticket!==centralTicket||centralState.cancelled))return;
-if(location.origin!=='https://fbw.wekeep.co.kr'){alert('위킵 페이지에서 기존 출고 집계 즐겨찾기를 실행해 주세요.');return;}
+if(location.origin!=='https://fbw.wekeep.co.kr'&&location.origin!=='https://arxotn-git.github.io'){alert('위킵 페이지에서 기존 출고 집계 즐겨찾기를 실행해 주세요.');return;}
 const inventoryOrigin='https://arxotn-git.github.io',bridgeURL=inventoryOrigin+'/wekeep-shipment-ui/v56/firebase-bridge.html';
 // Old V52 request paths are retained for preservation but cannot initiate a network request.
 const fetch=()=>Promise.reject(Error('위킵 직접 조회는 중지되었습니다. 요미몬 재고 관리 저장 자료만 사용합니다.'));
