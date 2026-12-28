@@ -6,31 +6,51 @@ const inventoryOrigin='https://arxotn-git.github.io',bridgeURL=inventoryOrigin+'
 // Old V52 request paths are retained for preservation but cannot initiate a network request.
 const fetch=()=>Promise.reject(Error('위킵 직접 조회는 중지되었습니다. 요미몬 재고 관리 저장 자료만 사용합니다.'));
 let forceCloudRefresh=false;
-function requestInventoryBridge(from,to,signal,keyword,channel){
+function openBridge(){
+ const nonce=Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16).padStart(8,'0')).join('');
+ const url=new URL(bridgeURL);url.searchParams.set('v','75');url.hash=new URLSearchParams({nonce}).toString();
+ if(location.origin===inventoryOrigin){
+  // Same-origin (app.html): hidden iframe instead of a popup window.
+  // It only becomes visible when a login is actually required.
+  const frame=document.createElement('iframe');
+  frame.title='요미몬 출고 자료 연결';
+  frame.style.cssText='display:none;position:fixed;inset:0;margin:auto;width:min(560px,94vw);height:min(560px,92vh);border:1px solid #cbd5e1;border-radius:14px;background:#fff;box-shadow:0 18px 60px rgba(15,23,42,.35);z-index:2147483647';
+  frame.src=url.href;document.body.appendChild(frame);
+  return{nonce,target:()=>frame.contentWindow,show:()=>{frame.style.display='block';},hide:()=>{frame.style.display='none';},close:()=>{try{frame.remove();}catch{}},closed:()=>false};
+ }
+ let popup;try{popup=window.open(url.href,'_blank','popup,width=560,height=440');}catch{}
+ if(!popup)return null;
+ return{nonce,target:()=>popup,show:()=>{},hide:()=>{},close:()=>{try{popup.close();}catch{}},closed:()=>popup.closed};
+}
+function bridgeRequest(buildMessage,resultType,timeoutMs,timeoutMessage,signal){
  return new Promise((resolve,reject)=>{
-  if(signal?.aborted){reject(new DOMException('조회 취소','AbortError'));return;}
-  const nonce=Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16).padStart(8,'0')).join('');
-  const url=new URL(bridgeURL);url.hash=new URLSearchParams({nonce}).toString();
-  let popup;try{popup=window.open(url.href,'_blank','popup,width=560,height=440');}catch{}
-  if(!popup){reject(Error('재고 관리 연결 창이 차단되었습니다. 팝업 허용 후 다시 검색해 주세요.'));return;}
+  const bridge=openBridge();
+  if(!bridge){reject(Error('연결 창이 차단되었습니다. 팝업 허용 후 다시 눌러 주세요.'));return;}
   let finished=false,timer,poll;
-  const finish=(err,data)=>{if(finished)return;finished=true;clearTimeout(timer);clearInterval(poll);window.removeEventListener('message',receive);signal?.removeEventListener('abort',abort);try{popup.close();}catch{}if(err)reject(err);else resolve(data);};
+  const finish=(err,data)=>{if(finished)return;finished=true;clearTimeout(timer);clearInterval(poll);window.removeEventListener('message',receive);signal?.removeEventListener('abort',abort);bridge.close();if(err)reject(err);else resolve(data);};
+  const receive=e=>{if(e.origin!==inventoryOrigin||e.source!==bridge.target()||!e.data||e.data.nonce!==bridge.nonce)return;const m=e.data;
+   if(m.type==='yomimon-firebase-ready-v1'){bridge.target().postMessage(buildMessage(bridge.nonce),inventoryOrigin);}
+   else if(m.type==='yomimon-firebase-login-required-v1'){bridge.show();}
+   else if(m.type==='yomimon-firebase-login-done-v1'){bridge.hide();}
+   else if(m.type===resultType){if(m.error)finish(Error(String(m.error)));else finish(null,m.data);}};
   const abort=()=>finish(new DOMException('조회 취소','AbortError'));
-  const receive=e=>{if(e.origin!==inventoryOrigin||e.source!==popup||!e.data||e.data.nonce!==nonce)return;const m=e.data;if(m.type==='yomimon-firebase-ready-v1'){popup.postMessage({type:'yomimon-firebase-request-v1',nonce,from,to,keyword,channel,force:forceCloudRefresh},inventoryOrigin);}else if(m.type==='yomimon-firebase-result-v1'){if(m.error)finish(Error(String(m.error)));else finish(null,m.data);}};
-  window.addEventListener('message',receive);signal?.addEventListener('abort',abort,{once:true});timer=setTimeout(()=>finish(Error('재고 관리 연결이 지연되었습니다. 연결 파일 설치와 로그인 상태를 확인해 주세요.')),180000);poll=setInterval(()=>{if(popup.closed)finish(Error('재고 관리 연결 창이 닫혔습니다. 다시 검색해 주세요.'));},500);
+  window.addEventListener('message',receive);signal?.addEventListener('abort',abort,{once:true});
+  timer=setTimeout(()=>finish(Error(timeoutMessage)),timeoutMs);
+  poll=setInterval(()=>{if(bridge.closed())finish(Error('연결 창이 닫혔습니다. 다시 눌러 주세요.'));},500);
  });
 }
+function requestInventoryBridge(from,to,signal,keyword,channel){
+ if(signal?.aborted)return Promise.reject(new DOMException('조회 취소','AbortError'));
+ return bridgeRequest(
+  nonce=>({type:'yomimon-firebase-request-v1',nonce,from,to,keyword,channel,force:forceCloudRefresh}),
+  'yomimon-firebase-result-v1',180000,
+  '재고 관리 연결이 지연되었습니다. 연결 파일 설치와 로그인 상태를 확인해 주세요.',signal);
+}
 function requestFetchBridge(){
- return new Promise((resolve,reject)=>{
-  const nonce=Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16).padStart(8,'0')).join('');
-  const url=new URL(bridgeURL);url.hash=new URLSearchParams({nonce}).toString();
-  let popup;try{popup=window.open(url.href,'_blank','popup,width=560,height=440');}catch{}
-  if(!popup){reject(Error('연결 창이 차단되었습니다. 팝업 허용 후 다시 눌러 주세요.'));return;}
-  let finished=false,timer,poll;
-  const finish=(err,data)=>{if(finished)return;finished=true;clearTimeout(timer);clearInterval(poll);window.removeEventListener('message',receive);try{popup.close();}catch{}if(err)reject(err);else resolve(data);};
-  const receive=e=>{if(e.origin!==inventoryOrigin||e.source!==popup||!e.data||e.data.nonce!==nonce)return;const m=e.data;if(m.type==='yomimon-firebase-ready-v1'){popup.postMessage({type:'yomimon-firebase-fetch-v1',nonce},inventoryOrigin);}else if(m.type==='yomimon-firebase-fetch-result-v1'){if(m.error)finish(Error(String(m.error)));else finish(null,m.data);}};
-  window.addEventListener('message',receive);timer=setTimeout(()=>finish(Error('가져오기가 지연되고 있습니다. 담당 PC 상태를 확인해 주세요.')),300000);poll=setInterval(()=>{if(popup.closed)finish(Error('연결 창이 닫혔습니다. 다시 눌러 주세요.'));},500);
- });
+ return bridgeRequest(
+  nonce=>({type:'yomimon-firebase-fetch-v1',nonce}),
+  'yomimon-firebase-fetch-result-v1',300000,
+  '가져오기가 지연되고 있습니다. 담당 PC 상태를 확인해 주세요.');
 }
 const APP_VERSION='2026-12-24-central-56';const DAILY_TAB_ENABLED=false;
 /* Noto Sans KR heading subset, distributed under SIL OFL 1.1.
