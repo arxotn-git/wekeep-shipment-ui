@@ -549,7 +549,7 @@ function reduceRegistrationCohort(records, products, from, to, keyword = '') {
   ]);
   const statusOf = record => {
     const state = record.state.trim();
-    if(record.officialExcel){if(['출고완료','배송중','배송완료'].includes(state))return 'shipped';if(['상품준비중','주문요청','주문보류','출고요청','출고중'].includes(state))return 'pending';return 'statusUnknown';}
+    if(record.officialExcel){if(['출고완료','배송중','배송완료'].includes(state))return 'shipped';if(['상품준비중','주문요청','주문보류','출고요청','출고중','주문완료'].includes(state))return 'pending';return 'statusUnknown';}
     if (!state || /부분|partial/i.test(state)) return 'statusUnknown';
     if (record.shipout) return 'shipped';
     if (pendingStates.has(state.replace(/\([^)]*\)|（[^）]*）/g, '').replace(/\s/g, '').toLocaleLowerCase())) return 'pending';
