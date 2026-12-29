@@ -1,3 +1,4 @@
+/* V78: latest-data plain text + sales tab fill */
 (function shipmentDashboard(){
 'use strict';
 const centralTicket=document.currentScript?.dataset.yomimonTicket,centralState=window.__yomimonShipmentRemoteLoader;if(centralTicket&&(!centralState||centralState.ticket!==centralTicket||centralState.cancelled))return;
